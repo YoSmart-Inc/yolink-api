@@ -3,7 +3,6 @@
 from typing import Any
 
 from aiohttp import ClientError, ClientResponse
-from pydantic import ValidationError
 from tenacity import retry, retry_if_exception_type, stop_after_attempt
 
 from .auth_mgr import YoLinkAuthMgr
@@ -85,10 +84,4 @@ class YoLinkClient:
             raise YoLinkClientError(
                 "-1003", "yolink client request failed!"
             ) from client_err
-        except ValidationError as validation_err:
-            raise YoLinkClientError(
-                "invalid_response", "yolink response is invalid!"
-            ) from validation_err
-        except YoLinkClientError as yl_client_err:
-            raise yl_client_err
         return brdp
