@@ -25,7 +25,8 @@ import aiohttp
 # Add parent directory to path to import yolink module
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from yolink.home_manager import async_get_home_info
+from yolink.endpoint import Endpoints
+from yolink.http_client import YoLinkHttpClient
 from yolink.uac_auth_mgr import YoLinkUACAuthMgr
 
 
@@ -49,11 +50,16 @@ async def main() -> None:
         # Authenticate and get token
         print("Connecting to YoLink API...")
         await auth_mgr.check_and_refresh_token()
-        print(f"✓ Successfully authenticated!")
+        print("✓ Successfully authenticated!")
+
+        # Create a client and make a test request
+        client = YoLinkHttpClient(auth_mgr)
 
         # Fetch home info to verify connection
         print("\nFetching home information...")
-        home = await async_get_home_info(auth_mgr)
+        response = await client.execute(
+            url=Endpoints.US.value.url, bsdp={"method": "Home.getGeneralInfo"}
+        )
 
         print(f"✓ Connected to home: {home.name or 'Unknown'}")
         print(f"  Home ID: {home.id}")
@@ -61,4 +67,3 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
-
