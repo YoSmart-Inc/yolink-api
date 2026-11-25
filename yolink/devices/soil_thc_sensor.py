@@ -23,7 +23,7 @@ class YoLinkSoilThcSensor(YoLinkDevice):
 
     def get_net_type(self) -> DeviceNetType:
         """Return the device network class."""
-        return DeviceNetType.D if "YS8006" in self.model else DeviceNetType.A
+        return DeviceNetType.A
 
     def _resolve_message(
         self, data: dict[str, Any] | None, event_type: str | None = None

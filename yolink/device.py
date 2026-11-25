@@ -77,7 +77,9 @@ class YoLinkDevice(metaclass=abc.ABCMeta):
         if not self.model and self.app_eui is not None:
             self.model = f"YS{self.app_eui[6:10]}"
             self.model_name = self.model
-        if device.service_zone is not None:
+        if config.dev_enable:
+            self.endpoint = Endpoints.DEV.value
+        elif device.service_zone is not None:
             self.endpoint: Endpoint = (
                 Endpoints.EU.value
                 if device.service_zone.startswith("eu_")

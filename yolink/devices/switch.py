@@ -16,6 +16,8 @@ class YoLinkSwitch(SetStateMixin, YoLinkDevice):
     @property
     def keepalive_time(self) -> int:
         """Return the device keepalive timeout in seconds."""
-        if self.class_mode in (DeviceNetType.C, DeviceNetType.E):
-            return CLASS_C_KEEPALIVE_TIME
-        return super().keepalive_time
+        return (
+            CLASS_C_KEEPALIVE_TIME
+            if self.class_mode == DeviceNetType.C
+            else super().keepalive_time
+        )

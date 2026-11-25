@@ -35,7 +35,10 @@ class BRDP(BaseModel):
         if self.code != YoLinkApiCode.SUCCESS:
             if self.code in (
                 YoLinkApiCode.AUTH_FAILED,
+                YoLinkApiCode.INVALID_HUB_TOKEN,
                 YoLinkApiCode.INVALID_CLIENT_ID,
+                YoLinkApiCode.INVALID_CSID,
+                YoLinkApiCode.INVALID_SEC_KEY,
                 YoLinkApiCode.INVALID_AUTHORIZATION,
                 YoLinkApiCode.TOKEN_EXPIRED,
             ):

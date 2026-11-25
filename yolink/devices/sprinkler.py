@@ -23,7 +23,7 @@ class YoLinkSprinkler(YoLinkDevice):
 
     def get_net_type(self) -> DeviceNetType:
         """Return the device network class."""
-        return DeviceNetType.A
+        return DeviceNetType.D
 
     def _resolve_message(
         self, data: dict[str, Any] | None, event_type: str | None = None

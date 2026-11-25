@@ -77,6 +77,12 @@ class DeviceClassTest(unittest.TestCase):
                 DeviceFeature.WATER_FLOW,
                 DeviceFeature.ESTIMATED_TEMPERATURE,
             ),
+            (
+                "MultiCapsLeakSensor",
+                "YS7914-UC",
+                DeviceFeature.LEAK,
+                DeviceFeature.HUMIDITY,
+            ),
         ):
             with self.subTest(device_type=device_type, model=model):
                 device = make_device(device_type, model)
@@ -163,6 +169,13 @@ class DeviceClassTest(unittest.TestCase):
                     & {DeviceFeature.TEMPERATURE, DeviceFeature.HUMIDITY},
                     {DeviceFeature.TEMPERATURE, DeviceFeature.HUMIDITY},
                 )
+
+    def test_th_sensor_v2_supports_temperature_and_humidity(self) -> None:
+        sensor = make_device("THSensorV2", "YS8003-UC")
+        self.assertTrue(
+            {DeviceFeature.TEMPERATURE, DeviceFeature.HUMIDITY}
+            <= sensor.supported_features()
+        )
 
     def test_mode_switching_is_specific_to_supported_water_meters(self):
         for device_type, supported_model, other_model in (
@@ -288,7 +301,7 @@ class DeviceClassTest(unittest.TestCase):
         for device, timeout in (
             (class_c_switch, 1),
             (class_d_switch, 9),
-            (th_sensor, 3),
+            (th_sensor, 9),
         ):
             with self.subTest(timeout=timeout):
                 self.assertFalse(device.is_online())
@@ -299,10 +312,36 @@ class DeviceClassTest(unittest.TestCase):
                 )
                 self.assertTrue(device.is_online())
 
-    def test_class_e_timeout(self):
-        device = make_device("Switch")
-        device.class_mode = DeviceNetType.E
-        self.assertEqual(device.keepalive_time, 3600)
+    @patch("yolink.device.datetime", wraps=datetime)
+    def test_smart_remoter_online_status_uses_model(self, mock_datetime):
+        now = datetime(2026, 11, 17, 12, tzinfo=timezone.utc)
+        mock_datetime.now.return_value = now
+        for model in (
+            "YS3603-UC",
+            "YS3604-UC",
+            "YS3604-EC",
+            "YS3606-UC",
+            "YS3607-UC",
+        ):
+            with self.subTest(model=model):
+                remote = make_device("SmartRemoter", model)
+                self.assertTrue(remote.is_online())
+                remote.update_last_report_at(now - timedelta(hours=10))
+                self.assertTrue(remote.is_online())
+
+        remote = make_device("SmartRemoter", "YS3605-UC")
+        self.assertFalse(remote.is_online())
+        remote.update_last_report_at(now - timedelta(hours=9))
+        self.assertFalse(remote.is_online())
+        remote.update_last_report_at(now - timedelta(hours=9) + timedelta(seconds=1))
+        self.assertTrue(remote.is_online())
+
+    def test_class_e_uses_default_timeout(self):
+        for device_type in ("Switch", "Siren", "Manipulator"):
+            with self.subTest(device_type=device_type):
+                device = make_device(device_type)
+                device.class_mode = DeviceNetType.E
+                self.assertEqual(device.keepalive_time, 9 * 3600)
 
     @patch("yolink.device.datetime", wraps=datetime)
     def test_online_accepts_api_time_formats(self, mock_datetime):

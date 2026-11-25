@@ -2,7 +2,6 @@
 
 import logging
 
-from ..http_client import YoLinkHttpClient
 from ..const import (
     ATTR_DEVICE_CO_SMOKE_SENSOR,
     ATTR_DEVICE_DIMMER,
@@ -37,6 +36,7 @@ from ..const import (
     ATTR_GARAGE_DOOR_CONTROLLER,
 )
 from ..device import YoLinkDevice, YoLinkDeviceMode
+from ..http_client import YoLinkHttpClient
 from .co_smoke_sensor import YoLinkCOSmokeSensor
 from .dimmer import YoLinkDimmer
 from .door_sensor import YoLinkDoorSensor

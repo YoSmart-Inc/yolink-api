@@ -7,6 +7,7 @@ from typing import Any
 
 from .abstract_client import YoLinkClinet
 from .auth_mgr import YoLinkAuthMgr
+from .config import config
 from .const import ATTR_DEVICE_WATER_DEPTH_SENSOR
 from .device import YoLinkDevice, YoLinkDeviceMode
 from .devices import create_device
@@ -36,7 +37,7 @@ class YoLinkCloudClinet(YoLinkClinet):
             raise YoLinkConfigError("setup failed, auth_mgr is required!")
         self._auth_mgr = auth_mgr
         self._home_devices: dict[str, YoLinkDevice] = {}
-        self._http_client: YoLinkHttpClient
+        self._http_client = YoLinkHttpClient(auth_mgr)
         self._endpoints: dict[str, Endpoint] = {}
         self._mqtt_clients: dict[str, YoLinkMqttClient] = {}
         self._message_listener: MessageListener
@@ -46,7 +47,7 @@ class YoLinkCloudClinet(YoLinkClinet):
         if not listener:
             raise YoLinkConfigError("setup failed, message listener is required!")
         self._http_client = YoLinkHttpClient(self._auth_mgr)
-        home_info: BRDP = await self.async_get_home_info()
+        home_id: str = await self.async_get_home_id()
         # load home devices
         await self.async_load_home_devices()
         # setup yolink mqtt connection
@@ -61,7 +62,7 @@ class YoLinkCloudClinet(YoLinkClinet):
                 devices=self._home_devices,
             )
             await endpoint_mqtt_client.connect(
-                f"yl-home/{home_info.data['id']}/+/report", self._message_listener
+                f"yl-home/{home_id}/+/report", self._message_listener
             )
             self._mqtt_clients[endpoint.name] = endpoint_mqtt_client
 
@@ -79,15 +80,23 @@ class YoLinkCloudClinet(YoLinkClinet):
     async def async_get_home_info(self, **kwargs: Any) -> BRDP:
         """Get home general information."""
         return await self._http_client.execute(
-            url=Endpoints.US.value.url,  # type: ignore
+            url=(Endpoints.DEV if config.dev_enable else Endpoints.US).value.url,
             bsdp={"method": "Home.getGeneralInfo"},
             **kwargs,
         )
 
+    async def async_get_home_id(self) -> str:
+        """Get the home identifier without setting up devices or MQTT."""
+        response = await self.async_get_home_info()
+        home_id = response.data.get("id") if isinstance(response.data, dict) else None
+        if not isinstance(home_id, str) or not home_id:
+            raise YoLinkClientError("invalid_response", "Invalid home ID")
+        return home_id
+
     async def async_load_home_devices(self, **kwargs: Any) -> dict[str, YoLinkDevice]:
         """Get home devices."""
         response: BRDP = await self._http_client.execute(
-            url=Endpoints.US.value.url,  # type: ignore
+            url=(Endpoints.DEV if config.dev_enable else Endpoints.US).value.url,
             bsdp={"method": "Home.getDeviceList"},
             **kwargs,
         )

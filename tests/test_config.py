@@ -22,6 +22,7 @@ def device(kind):
 class MessageConversionConfigTest(unittest.IsolatedAsyncioTestCase):
     def test_default_enabled(self):
         self.assertTrue(YoLinkConfig().enable_message_conversion)
+        self.assertFalse(YoLinkConfig().dev_enable)
 
     def test_sprinkler_skips_mode_cache_while_conversion_is_disabled(self):
         sprinkler = device("Sprinkler")

@@ -6,7 +6,6 @@ MANUFACTURER = "YoLink"
 
 KEEPALIVE_TIME = 9 * 60 * 60  # 9 hours in seconds
 CLASS_C_KEEPALIVE_TIME = 60 * 60  # 1 hour in seconds
-HUB_KEEPALIVE_TIME = 60 * 60  # 1 hour in seconds
 
 
 ATTR_FIELD_LORA = "loraInfo"

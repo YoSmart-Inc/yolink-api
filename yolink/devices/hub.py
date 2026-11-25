@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ..const import HUB_KEEPALIVE_TIME
 from ..device import YoLinkDevice
 from ..device_feature import DeviceFeature
 from ..device_net_type import DeviceNetType
@@ -25,11 +24,6 @@ class YoLinkHub(YoLinkDevice):
     def get_net_type(self) -> DeviceNetType:
         """Return the device network class."""
         return DeviceNetType.HUB
-
-    @property
-    def keepalive_time(self) -> int:
-        """Return the device keepalive timeout in seconds."""
-        return HUB_KEEPALIVE_TIME
 
     @property
     def is_siren_hub(self) -> bool:

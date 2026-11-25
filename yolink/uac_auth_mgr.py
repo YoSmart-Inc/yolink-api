@@ -6,11 +6,11 @@ import asyncio
 import logging
 import sys
 import time
-
 from http import HTTPStatus
 from typing import Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
+
 from .auth_mgr import YoLinkAuthMgr
 from .const import OAUTH2_TOKEN
 from .exception import YoLinkAuthFailError, YoLinkClientError

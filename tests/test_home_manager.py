@@ -3,13 +3,15 @@
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from yolink.cloud_client import YoLinkCloudClinet
+from yolink.config import config
 from yolink.endpoint import Endpoints
 from yolink.exception import (
     YoLinkClientError,
     YoLinkConnectionError,
     YoLinkTimeoutError,
 )
-from yolink.cloud_client import YoLinkCloudClinet
+from yolink.http_client import YoLinkHttpClient
 from yolink.local_client import YoLinkLocalClinet
 from yolink.model import BRDP
 
@@ -29,6 +31,82 @@ def response(devices):
 
 
 class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_get_home_id_before_setup(self):
+        home = YoLinkCloudClinet(Mock())
+        with patch.object(
+            YoLinkHttpClient,
+            "execute",
+            autospec=True,
+            return_value=BRDP(code="000000", data={"id": "home-1"}),
+        ) as execute:
+            self.assertEqual(await home.async_get_home_id(), "home-1")
+        execute.assert_awaited_once_with(
+            home._http_client,
+            url=Endpoints.US.value.url,
+            bsdp={"method": "Home.getGeneralInfo"},
+        )
+
+    async def test_get_home_id_rejects_invalid_response(self):
+        home = YoLinkCloudClinet(Mock())
+        home._http_client = AsyncMock()
+        for reply in (
+            BRDP(code="000000"),
+            BRDP(code="000000", data={}),
+            BRDP(code="000000", data={"id": ""}),
+            BRDP(code="000000", data={"id": 123}),
+        ):
+            with self.subTest(data=reply.data):
+                home._http_client.execute.return_value = reply
+                with self.assertRaises(YoLinkClientError) as caught:
+                    await home.async_get_home_id()
+                self.assertEqual(caught.exception.code, "invalid_response")
+
+    async def test_dev_mode_routes_cloud_requests_and_mqtt_to_dev(self):
+        auth_mgr = Mock()
+        listener = Mock()
+        http = AsyncMock()
+        mqtt = AsyncMock()
+        http.execute.side_effect = [
+            BRDP(code="000000", data={"id": "home-1"}),
+            response([device("us", "us_1"), device("eu", "eu_1")]),
+            BRDP(code="000000", data={}),
+        ]
+
+        with (
+            patch.object(config, "dev_enable", True),
+            patch("yolink.cloud_client.YoLinkHttpClient", return_value=http),
+            patch(
+                "yolink.cloud_client.YoLinkMqttClient", return_value=mqtt
+            ) as create_mqtt,
+        ):
+            home = YoLinkCloudClinet(auth_mgr)
+            await home.async_setup(listener)
+            eu_device = home.get_device("eu")
+            assert eu_device is not None
+            await eu_device.get_state()
+
+        endpoint = Endpoints.DEV.value
+        self.assertEqual(
+            [
+                (call.kwargs["url"], call.kwargs["bsdp"]["method"])
+                for call in http.execute.await_args_list
+            ],
+            [
+                (endpoint.url, "Home.getGeneralInfo"),
+                (endpoint.url, "Home.getDeviceList"),
+                (endpoint.url, "Switch.getState"),
+            ],
+        )
+        self.assertEqual([d.endpoint for d in home.get_devices()], [endpoint, endpoint])
+        create_mqtt.assert_called_once_with(
+            auth_manager=auth_mgr,
+            endpoint=endpoint,
+            broker_host=endpoint.mqtt_broker_host,
+            broker_port=endpoint.mqtt_broker_port,
+            devices={d.id: d for d in home.get_devices()},
+        )
+        mqtt.connect.assert_awaited_once_with("yl-home/home-1/+/report", listener)
+
     async def test_skips_unsupported_device_type(self):
         home = YoLinkCloudClinet(Mock())
         home._http_client = AsyncMock()

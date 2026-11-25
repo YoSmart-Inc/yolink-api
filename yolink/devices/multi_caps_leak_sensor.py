@@ -12,11 +12,10 @@ class YoLinkMultiCapsLeakSensor(YoLinkDevice):
     _supported_features = frozenset(
         {
             DeviceFeature.TEMPERATURE,
-            DeviceFeature.HUMIDITY,
             DeviceFeature.LEAK,
         }
     )
 
     def get_net_type(self) -> DeviceNetType:
         """Return the device network class."""
-        return DeviceNetType.D if "YS8006" in self.model else DeviceNetType.A
+        return DeviceNetType.A if self.model == "YS7914" else DeviceNetType.E

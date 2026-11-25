@@ -18,4 +18,4 @@ class YoLinkMotionSensor(YoLinkDevice):
 
     def get_net_type(self) -> DeviceNetType:
         """Return the device network class."""
-        return DeviceNetType.A
+        return DeviceNetType.E if self.model == "YS7884" else DeviceNetType.A

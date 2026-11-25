@@ -8,6 +8,7 @@ class YoLinkConfig:
     """Library behavior options."""
 
     enable_message_conversion: bool = True
+    dev_enable: bool = False
 
 
 config = YoLinkConfig()
