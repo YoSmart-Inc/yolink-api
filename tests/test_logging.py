@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, Mock
 
 from aiohttp import ClientResponseError
 
-from yolink.http_client import YoLinkHttpClient
+from yolink.cloud_client import YoLinkCloudClinet
 from yolink.endpoint import Endpoints
 from yolink.exception import YoLinkClientError, YoLinkTimeoutError
-from yolink.cloud_client import YoLinkCloudClinet
+from yolink.http_client import YoLinkHttpClient
 from yolink.local_auth_mgr import YoLinkLocalAuthMgr
 from yolink.local_client import YoLinkLocalClinet
 from yolink.mqtt_client import YoLinkMqttClient

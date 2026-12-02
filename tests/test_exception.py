@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 from aiohttp import ClientConnectionError, ClientResponseError, RequestInfo
-from yolink.http_client import YoLinkHttpClient
+
+from yolink.cloud_client import YoLinkCloudClinet
 from yolink.exception import (
     YoLinkApiCode,
     YoLinkAuthFailError,
@@ -14,7 +15,7 @@ from yolink.exception import (
     YoLinkConnectionError,
     YoLinkTimeoutError,
 )
-from yolink.cloud_client import YoLinkCloudClinet
+from yolink.http_client import YoLinkHttpClient
 from yolink.local_auth_mgr import YoLinkLocalAuthMgr
 from yolink.local_client import YoLinkLocalClinet
 from yolink.model import BRDP
