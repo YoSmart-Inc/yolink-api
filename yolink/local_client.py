@@ -87,6 +87,12 @@ class YoLinkLocalClinet(YoLinkClinet):
         """Init YoLink Local Hub Client."""
         if not listener:
             raise YoLinkConfigError("setup failed, message listener is required!")
+        _LOGGER.debug(
+            "[Local] Starting setup: host=%s broker_port=%s replacing_listener=%s",
+            self._endpoint.host,
+            self._endpoint.mqtt_broker_port,
+            self._mqtt_client is not None,
+        )
         if self._mqtt_client is not None:
             await self._mqtt_client.disconnect()
             self._mqtt_client = None
@@ -102,6 +108,11 @@ class YoLinkLocalClinet(YoLinkClinet):
         )
         await self._mqtt_client.connect(
             f"ylsubnet/{self._net_id}/+/report", self._message_listener
+        )
+        _LOGGER.info(
+            "[Local] Setup complete: host=%s devices=%s MQTT listener scheduled",
+            self._endpoint.host,
+            len(self._devices),
         )
 
     async def async_unload(self) -> None:
@@ -125,7 +136,8 @@ class YoLinkLocalClinet(YoLinkClinet):
             self._endpoint.url, bsdp={"method": "Home.getDeviceList"}, **kwargs
         )
         loaded_devices: dict[str, YoLinkDevice] = {}
-        for device_data in response.data["devices"]:
+        device_list = response.data["devices"]
+        for device_data in device_list:
             device = create_device(YoLinkDeviceMode(**device_data), self._http_client)
             if device is None:
                 continue
@@ -135,7 +147,12 @@ class YoLinkLocalClinet(YoLinkClinet):
             loaded_devices[device.id] = device
         self._devices.clear()
         self._devices.update(loaded_devices)
-        _LOGGER.debug("[Local] Loaded devices: count=%s", len(self._devices))
+        _LOGGER.debug(
+            "[Local] Loaded devices: host=%s returned=%s loaded=%s",
+            self._endpoint.host,
+            len(device_list),
+            len(self._devices),
+        )
         return self._devices
 
     async def _async_load_external_data(self, device: YoLinkDevice) -> None:

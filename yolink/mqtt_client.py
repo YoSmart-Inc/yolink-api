@@ -67,6 +67,7 @@ class YoLinkMqttClient:
         reconnect_interval = 30
         self._running = True
         while self._running:
+            phase = "authenticate"
             try:
                 _LOGGER.debug(
                     "[%s] Starting MQTT connection: host=%s port=%s",
@@ -75,6 +76,7 @@ class YoLinkMqttClient:
                     self._broker_port,
                 )
                 username, password = await self._check_and_refresh_token()
+                phase = "connect"
                 async with Client(
                     hostname=self._broker_host,
                     port=self._broker_port,
@@ -84,39 +86,46 @@ class YoLinkMqttClient:
                     protocol=ProtocolVersion.V311,
                 ) as client:
                     if self._topic is not None:
+                        phase = "subscribe"
                         await client.subscribe(self._topic)
                     _LOGGER.info(
-                        "[%s] MQTT connected: host=%s port=%s",
+                        "[%s] MQTT connected: host=%s port=%s subscribed=%s",
                         self._endpoint.name,
                         self._broker_host,
                         self._broker_port,
+                        self._topic is not None,
                     )
+                    phase = "receive"
                     async for message in client.messages:
                         try:
                             self._process_message(message)
-                        except Exception:
-                            _LOGGER.exception(
-                                "[%s] failed to process MQTT message on %s",
+                        except Exception as err:
+                            topic_parts = str(message.topic).split("/")
+                            _LOGGER.error(
+                                "[%s] Failed to process MQTT message: device=%s error=%s",
                                 self._endpoint.name,
-                                message.topic,
+                                topic_parts[2] if len(topic_parts) == 4 else None,
+                                type(err).__name__,
                             )
-            except (MqttError, YoLinkError) as err:
-                _LOGGER.warning(
+            except Exception as err:
+                expected = isinstance(err, (MqttError, YoLinkError))
+                cause = err.__cause__
+                broker_code = getattr(err, "rc", None) if isinstance(err, MqttError) else None
+                _LOGGER.log(
+                    logging.WARNING if expected else logging.ERROR,
                     "[%s] MQTT connection failed; reconnecting in %ss: "
-                    "host=%s port=%s error=%s code=%s",
+                    "host=%s port=%s phase=%s error=%s code=%s broker_code=%s "
+                    "cause=%s status=%s",
                     self._endpoint.name,
                     reconnect_interval,
                     self._broker_host,
                     self._broker_port,
+                    phase,
                     type(err).__name__,
                     getattr(err, "code", None),
-                )
-                await asyncio.sleep(reconnect_interval)
-            except Exception:
-                _LOGGER.exception(
-                    "[%s] Unexpected MQTT failure; reconnecting in %ss",
-                    self._endpoint.name,
-                    reconnect_interval,
+                    getattr(broker_code, "value", broker_code),
+                    type(cause).__name__ if cause is not None else None,
+                    getattr(cause, "status", None),
                 )
                 await asyncio.sleep(reconnect_interval)
 
@@ -189,6 +198,12 @@ class YoLinkMqttClient:
                 event_type = msg_event[len(msg_event) - 1]
                 device = self._devices.get(device_id)
                 if device is None:
+                    _LOGGER.debug(
+                        "[%s] Ignoring MQTT report for unknown device: device=%s event=%s",
+                        self._endpoint.name,
+                        device_id,
+                        message_payload.event,
+                    )
                     return
                 if isinstance(device, YoLinkDevice):
                     report_at = message_payload.data.get("reportAt")
@@ -199,9 +214,9 @@ class YoLinkMqttClient:
                 self.__resolve_message(device, message_payload.data, event_type)
             except (ValidationError, UnicodeDecodeError) as err:
                 _LOGGER.warning(
-                    "[%s] Ignoring invalid MQTT message: topic=%s error=%s",
+                    "[%s] Ignoring invalid MQTT message: device=%s error=%s",
                     self._endpoint.name,
-                    msg.topic,
+                    device_id,
                     type(err).__name__,
                 )
 

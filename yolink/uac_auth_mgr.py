@@ -97,13 +97,17 @@ class YoLinkUACAuthMgr(YoLinkAuthMgr):
                     time.time() + TOKEN_RETRY_DELAY_SEC, cached["expires_at"]
                 )
                 _LOGGER.debug(
-                    "Token refresh failed, keeping the cached token: %s", err.message
+                    "[Cloud] Token refresh failed; keeping cached token: error=%s "
+                    "retry_in=%.1fs",
+                    type(err).__name__,
+                    max(0, cached["refresh_at"] - time.time()),
                 )
                 return cached["access_token"]
             # Refresh at half the lifetime to leave room to retry a failing endpoint.
             token["refresh_at"] = requested_at + token["expires_in"] / 2
             token["expires_at"] = requested_at + token["expires_in"]
             self._token = token
+            _LOGGER.debug("[Cloud] Token refreshed")
             return token["access_token"]
 
     async def _token_request(self) -> dict[str, Any]:
@@ -136,7 +140,9 @@ class YoLinkUACAuthMgr(YoLinkAuthMgr):
                     if not isinstance(error_desc, str) or not error_desc:
                         error_desc = f"HTTP {resp.status}"
                     _LOGGER.debug(
-                        "Token request failed (%s): %s", error_code, error_desc
+                        "[Cloud] Token request rejected: status=%s code=%s",
+                        resp.status,
+                        error_code,
                     )
                     if resp.status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
                         raise YoLinkAuthFailError(error_code, error_desc)
@@ -149,7 +155,15 @@ class YoLinkUACAuthMgr(YoLinkAuthMgr):
                     ) from err
         except (ClientError, OSError, asyncio.TimeoutError) as err:
             reason = str(err) or type(err).__name__
-            _LOGGER.debug("Token request failed: %s", reason)
+            _LOGGER.debug("[Cloud] Token request failed: error=%s", type(err).__name__)
             raise YoLinkClientError("request_failed", reason) from err
 
-        return _parse_token_response(payload)
+        try:
+            return _parse_token_response(payload)
+        except YoLinkClientError as err:
+            _LOGGER.debug(
+                "[Cloud] Token response rejected: error=%s code=%s",
+                type(err).__name__,
+                err.code,
+            )
+            raise

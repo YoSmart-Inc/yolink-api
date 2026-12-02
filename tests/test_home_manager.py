@@ -31,6 +31,57 @@ def response(devices):
 
 
 class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_repeated_setup_disconnects_previous_mqtt_client(self):
+        home = YoLinkCloudClinet(Mock())
+        first, second = AsyncMock(), AsyncMock()
+        first_listener, second_listener = Mock(), Mock()
+        setup_responses = [
+            BRDP(code="000000", data={"id": "home-1"}),
+            response([device("us", "us_1")]),
+        ]
+
+        async def connect_second(topic, listener):
+            first.disconnect.assert_awaited_once()
+
+        second.connect.side_effect = connect_second
+        with (
+            patch.object(config, "dev_enable", False),
+            patch.object(YoLinkHttpClient, "execute", side_effect=setup_responses * 2),
+            patch("yolink.cloud_client.YoLinkMqttClient", side_effect=[first, second]),
+        ):
+            await home.async_setup(first_listener)
+            await home.async_setup(second_listener)
+            await home.async_unload()
+
+        first.connect.assert_awaited_once_with("yl-home/home-1/+/report", first_listener)
+        second.connect.assert_awaited_once_with("yl-home/home-1/+/report", second_listener)
+        first.disconnect.assert_awaited_once()
+        second.disconnect.assert_awaited_once()
+
+    async def test_repeated_setup_does_not_subscribe_to_removed_endpoint(self):
+        home = YoLinkCloudClinet(Mock())
+        mqtt = AsyncMock()
+        home_info = BRDP(code="000000", data={"id": "home-1"})
+        setup_responses = [
+            home_info,
+            response([device("us", "us_1")]),
+            home_info,
+            response([]),
+        ]
+
+        with (
+            patch.object(config, "dev_enable", False),
+            patch.object(YoLinkHttpClient, "execute", side_effect=setup_responses),
+            patch("yolink.cloud_client.YoLinkMqttClient", return_value=mqtt) as create_mqtt,
+        ):
+            await home.async_setup(Mock())
+            await home.async_setup(Mock())
+
+        self.assertEqual(home.get_devices(), [])
+        create_mqtt.assert_called_once()
+        mqtt.connect.assert_awaited_once()
+        mqtt.disconnect.assert_awaited_once()
+
     async def test_get_home_id_before_setup(self):
         home = YoLinkCloudClinet(Mock())
         with patch.object(

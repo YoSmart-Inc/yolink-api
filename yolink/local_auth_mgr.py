@@ -63,8 +63,10 @@ class YoLinkLocalAuthMgr(YoLinkAuthMgr):
                 new_token = await self._token_request()
                 new_token["expires_at"] = time.time() + new_token["expires_in"]
                 self._token = new_token
+                _LOGGER.debug("[Local] Token refreshed")
                 return self.access_token()
             except TimeoutError as err:
+                _LOGGER.debug("[Local] Token request timed out: error=%s", type(err).__name__)
                 raise YoLinkTimeoutError("Token request timed out") from err
             except ClientResponseError as err:
                 if err.status in (
@@ -77,6 +79,7 @@ class YoLinkLocalAuthMgr(YoLinkAuthMgr):
                     ) from err
                 raise YoLinkConnectionError("Token request failed") from err
             except ClientError as err:
+                _LOGGER.debug("[Local] Token request failed: error=%s", type(err).__name__)
                 raise YoLinkConnectionError("Token request failed") from err
 
     async def _token_request(self) -> dict:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from asyncio import Lock
 from typing import Any
 
 from .abstract_client import YoLinkClinet
@@ -41,15 +42,28 @@ class YoLinkCloudClinet(YoLinkClinet):
         self._endpoints: dict[str, Endpoint] = {}
         self._mqtt_clients: dict[str, YoLinkMqttClient] = {}
         self._message_listener: MessageListener
+        self._lifecycle_lock = Lock()
 
     async def async_setup(self, listener: MessageListener) -> None:
         """Init YoLink home."""
         if not listener:
             raise YoLinkConfigError("setup failed, message listener is required!")
+        async with self._lifecycle_lock:
+            await self._async_setup(listener)
+
+    async def _async_setup(self, listener: MessageListener) -> None:
+        """Initialize the home with lifecycle operations serialized."""
+        endpoint = Endpoints.DEV if config.dev_enable else Endpoints.US
+        _LOGGER.debug(
+            "[Cloud] Starting setup: api_region=%s existing_mqtt_clients=%s",
+            endpoint.value.name,
+            len(self._mqtt_clients),
+        )
         self._http_client = YoLinkHttpClient(self._auth_mgr)
         home_id: str = await self.async_get_home_id()
         # load home devices
         await self.async_load_home_devices()
+        await self._async_disconnect_mqtt_clients()
         # setup yolink mqtt connection
         self._message_listener = listener
         # setup yolink mqtt clients
@@ -65,17 +79,30 @@ class YoLinkCloudClinet(YoLinkClinet):
                 f"yl-home/{home_id}/+/report", self._message_listener
             )
             self._mqtt_clients[endpoint.name] = endpoint_mqtt_client
+        _LOGGER.info(
+            "[Cloud] Setup complete: devices=%s mqtt_listeners_scheduled=%s regions=%s",
+            len(self._home_devices),
+            len(self._mqtt_clients),
+            ",".join(self._mqtt_clients) or "none",
+        )
 
     async def async_unload(self) -> None:
         """Unload YoLink home."""
-        _LOGGER.info("Unloading YoLink home: mqtt_clients=%s", len(self._mqtt_clients))
-        self._home_devices = {}
-        self._http_client = None  # type: ignore
-        for client in self._mqtt_clients.values():
+        async with self._lifecycle_lock:
+            _LOGGER.info(
+                "Unloading YoLink Client: mqtt_clients=%s", len(self._mqtt_clients)
+            )
+            await self._async_disconnect_mqtt_clients()
+            self._home_devices = {}
+            self._http_client = None  # type: ignore
+            self._message_listener = None  # type: ignore
+            _LOGGER.info("YoLink Client unloaded")
+
+    async def _async_disconnect_mqtt_clients(self) -> None:
+        """Stop MQTT listeners before removing their clients."""
+        for name, client in list(self._mqtt_clients.items()):
             await client.disconnect()
-        self._message_listener = None  # type: ignore
-        self._mqtt_clients = {}
-        _LOGGER.info("YoLink home unloaded")
+            del self._mqtt_clients[name]
 
     async def async_get_home_info(self, **kwargs: Any) -> BRDP:
         """Get home general information."""
@@ -100,9 +127,10 @@ class YoLinkCloudClinet(YoLinkClinet):
             bsdp={"method": "Home.getDeviceList"},
             **kwargs,
         )
+        device_list = response.data["devices"]
         devices = [
             device
-            for device_data in response.data["devices"]
+            for device_data in device_list
             if (
                 device := create_device(
                     YoLinkDeviceMode(**device_data), self._http_client
@@ -119,10 +147,16 @@ class YoLinkCloudClinet(YoLinkClinet):
 
         self._home_devices.clear()
         self._home_devices.update(loaded_devices)
-        for device in devices:
-            self._endpoints[device.endpoint.name] = device.endpoint
+        self._endpoints = {
+            device.endpoint.name: device.endpoint for device in loaded_devices.values()
+        }
 
-        _LOGGER.debug("Loaded home devices: count=%s", len(self._home_devices))
+        _LOGGER.debug(
+            "[Cloud] Loaded devices: returned=%s loaded=%s regions=%s",
+            len(device_list),
+            len(self._home_devices),
+            ",".join(self._endpoints) or "none",
+        )
         return self._home_devices
 
     async def _async_sync_eu_tokens(

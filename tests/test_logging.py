@@ -3,7 +3,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import ClientResponseError
 
@@ -14,6 +14,7 @@ from yolink.http_client import YoLinkHttpClient
 from yolink.local_auth_mgr import YoLinkLocalAuthMgr
 from yolink.local_client import YoLinkLocalClinet
 from yolink.mqtt_client import YoLinkMqttClient
+from yolink.uac_auth_mgr import YoLinkUACAuthMgr
 
 
 class LoggingTest(unittest.IsolatedAsyncioTestCase):
@@ -104,7 +105,7 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         client.post.side_effect = [failed, success]
         with self.assertLogs("yolink.http_client", level="DEBUG") as logs:
             await client.execute(
-                url="https://example.test?token=url-secret",
+                url="https://user:url-password@example.test/private-path?token=url-secret",
                 bsdp={
                     "method": "Hub.getState",
                     "targetDevice": "hub-id",
@@ -116,6 +117,8 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         output = "\n".join(logs.output)
         for secret in (
             "url-secret",
+            "url-password",
+            "private-path",
             "device-secret",
             "params-secret",
             "auth-secret",
@@ -123,6 +126,7 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         ):
             self.assertNotIn(secret, output)
         self.assertIn("method=Hub.getState device=hub-id", output)
+        self.assertNotIn("example.test", output)
         self.assertIn("status=200 code=000101 elapsed=", output)
         self.assertIn("attempt=2/2 error=YoLinkClientError code=000101", output)
         self.assertIn("status=200 code=000000 elapsed=", output)
@@ -165,6 +169,22 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("invalid-secret", output)
         self.assertTrue(all(r.exc_info is None for r in logs.records))
 
+    async def test_mqtt_logs_authentication_failure_before_reconnecting(self):
+        auth = AsyncMock()
+        auth.check_and_refresh_token.side_effect = YoLinkClientError(
+            "invalid_client", "auth-response-secret"
+        )
+        client = YoLinkMqttClient(auth, Endpoints.US.value, "broker.test", 1883, {})
+        with (
+            patch("yolink.mqtt_client.asyncio.sleep", side_effect=asyncio.CancelledError),
+            self.assertLogs("yolink.mqtt_client", level="WARNING") as logs,
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await client._listen()
+        self.assertIn("host=broker.test port=1883 phase=authenticate", logs.output[0])
+        self.assertIn("code=invalid_client", logs.output[0])
+        self.assertNotIn("auth-response-secret", logs.output[0])
+
     async def test_token_sync_failure_has_one_warning_for_all_devices(self):
         home = YoLinkCloudClinet(Mock())
         home._http_client = AsyncMock()
@@ -196,3 +216,21 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("status=401", logs.output[0])
         self.assertNotIn("secret", logs.output[0])
         response.json.assert_not_called()
+
+    async def test_cloud_token_rejection_logs_status_and_code_without_description(self):
+        session = Mock()
+        response = Mock(status=401)
+        response.json = AsyncMock(return_value={
+            "error": "invalid_client",
+            "error_description": "server-description-secret",
+        })
+        session.post.return_value = AsyncMock()
+        session.post.return_value.__aenter__.return_value = response
+        auth = YoLinkUACAuthMgr(session, "id", "secret")
+        with (
+            self.assertLogs("yolink.uac_auth_mgr", level="DEBUG") as logs,
+            self.assertRaises(YoLinkClientError),
+        ):
+            await auth.check_and_refresh_token()
+        self.assertIn("status=401 code=invalid_client", logs.output[0])
+        self.assertNotIn("secret", "\n".join(logs.output))

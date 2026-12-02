@@ -226,7 +226,9 @@ class MqttMessageHandlingTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(logs.records[0].levelname, "WARNING")
                 self.assertIsNone(logs.records[0].exc_info)
                 self.assertEqual(logs.records[1].levelname, "ERROR")
-                self.assertIsNotNone(logs.records[1].exc_info)
+                self.assertIn("device=device error=ValueError", logs.output[1])
+                self.assertNotIn("listener error", logs.output[1])
+                self.assertIsNone(logs.records[1].exc_info)
             finally:
                 await client.disconnect()
                 with self.assertRaises(asyncio.CancelledError):

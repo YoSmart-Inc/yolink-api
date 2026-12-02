@@ -27,6 +27,7 @@ def _log_retry(state: RetryCallState) -> None:
         bsdp = state.args[2]
     error = state.outcome.exception()
     cause = error.__cause__
+    code = error.code if isinstance(error, YoLinkClientError) else None
     _LOGGER.warning(
         "Retrying API request: method=%s device=%s attempt=%s/2 "
         "error=%s code=%s cause=%s status=%s",
@@ -34,7 +35,7 @@ def _log_retry(state: RetryCallState) -> None:
         bsdp.get("targetDevice"),
         state.attempt_number + 1,
         type(error).__name__,
-        error.code if isinstance(error, YoLinkClientError) else None,
+        code,
         type(cause).__name__ if cause is not None else None,
         getattr(cause, "status", None),
     )
@@ -128,6 +129,7 @@ class YoLinkHttpClient:
         status = None
         code = None
         error = None
+        cause = None
         _LOGGER.debug(
             "API request started: method=%s device=%s",
             bsdp.get("method"),
@@ -143,22 +145,28 @@ class YoLinkHttpClient:
             brdp.check_response()
         except (TimeoutError, AsyncTimeoutError) as err:
             error = "YoLinkTimeoutError"
+            cause = err
             raise YoLinkTimeoutError("YoLink API request timed out") from err
         except ClientError as err:
             error = "YoLinkConnectionError"
+            cause = err
             raise YoLinkConnectionError("YoLink API request failed") from err
         except Exception as err:
             error = type(err).__name__
+            cause = err.__cause__
+            if isinstance(err, YoLinkClientError):
+                code = err.code
             raise
         finally:
             _LOGGER.debug(
                 "API request finished: method=%s device=%s status=%s code=%s "
-                "elapsed=%.3fs error=%s",
+                "elapsed=%.3fs error=%s cause=%s",
                 bsdp.get("method"),
                 bsdp.get("targetDevice"),
-                status,
+                status if status is not None else getattr(cause, "status", None),
                 code,
                 monotonic() - started_at,
                 error,
+                type(cause).__name__ if cause is not None else None,
             )
         return brdp
