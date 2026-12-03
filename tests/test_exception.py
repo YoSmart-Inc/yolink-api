@@ -129,6 +129,20 @@ class ClientExceptionTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(caught.exception.__cause__, error)
                 self.assertEqual(self.session.request.await_count, 2)
 
+    async def test_invalid_response_is_wrapped_without_retrying(self):
+        for body in ("invalid JSON", '{"code":"000000","data":[]}'):
+            with self.subTest(body=body):
+                self.session.request.reset_mock()
+                response = self.response("000000")
+                response.text.return_value = body
+                self.session.request.return_value = response
+
+                with self.assertRaises(YoLinkClientError) as caught:
+                    await self.client.execute("https://example.test", {})
+
+                self.assertEqual(caught.exception.code, "invalid_response")
+                self.session.request.assert_awaited_once()
+
     async def test_connection_failure_retry_can_succeed(self):
         self.session.request.side_effect = [
             ClientConnectionError("disconnected"),

@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Any
 
 from aiohttp import ClientError, ClientResponse
+from pydantic import ValidationError
 from tenacity import RetryCallState, retry, retry_if_exception, stop_after_attempt
 
 from .auth_mgr import YoLinkAuthMgr
@@ -151,6 +152,11 @@ class YoLinkHttpClient:
             error = "YoLinkConnectionError"
             cause = err
             raise YoLinkConnectionError("YoLink API request failed") from err
+        except ValidationError as err:
+            error = "YoLinkClientError"
+            cause = err
+            code = "invalid_response"
+            raise YoLinkClientError(code, "YoLink API response is invalid") from err
         except Exception as err:
             error = type(err).__name__
             cause = err.__cause__

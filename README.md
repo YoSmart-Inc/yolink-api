@@ -135,11 +135,13 @@ asyncio.run(main())
 
 ```python
 from yolink.auth_mgr import YoLinkAuthMgr
-from yolink.home_manager import async_get_home_info
+from yolink.cloud_client import YoLinkCloudClinet
 
 async def show_home(auth_mgr: YoLinkAuthMgr):
-    home = await async_get_home_info(auth_mgr)
-    print(f"{home.name or 'Unknown'} ({home.id})")
+    client = YoLinkCloudClinet(auth_mgr)
+    response = await client.async_get_home_info()
+    home = response.data or {}
+    print(f"{home.get('name') or 'Unknown'} ({home.get('id')})")
 ```
 
 ### Enumerate Devices
@@ -264,6 +266,8 @@ Construct with an authentication manager before calling `async_setup`.
 
 High-level manager for your YoLink home (used for Home Assistant integration):
 
+- `async_get_home_info() -> BRDP`: Fetch general home information before or after setup
+- `async_get_home_id() -> str`: Fetch and validate the home ID before or after setup
 - `async_setup(listener)`: Initialize the home manager
 - `async_unload()`: Clean up resources
 - `get_devices() -> list[YoLinkDevice]`: Get all devices
