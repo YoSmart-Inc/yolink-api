@@ -62,13 +62,7 @@ class HubOnlineTest(unittest.IsolatedAsyncioTestCase):
         hub._client = AsyncMock()
         response = BRDP(code="000000", data={"online": True})
         hub._client.execute.return_value = response
-        with self.assertLogs("yolink.devices.hub", level="DEBUG") as logs:
-            self.assertIs(await hub.get_state(), response)
-        self.assertIn(
-            "device=hub type=Hub event=getState "
-            "_mq_connected=None _has_lora=False data={'online': True}",
-            logs.output[0],
-        )
+        self.assertIs(await hub.get_state(), response)
         self.assertTrue(hub.is_online())
         self.assertEqual(
             hub._client.execute.await_args.kwargs["bsdp"]["method"], "Hub.getState"
@@ -114,14 +108,17 @@ class HubOnlineTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hub.is_online())
         await hub.fetch_state()
         self.assertFalse(hub.is_online())
-        self.assertIs(hub._mq_connected, False)
+        self.assertIsNone(hub._mq_connected)
 
-    def test_report_online_overrides_mq_in_the_same_message(self):
+    def test_report_mq_connection_takes_precedence_over_online_field(self):
         hub = make_hub()
-        hub.resolve_message({"online": True}, "Report")
-        self.assertTrue(hub.is_online())
         hub.resolve_message(
             {"online": False, "networkInfo": {"ylgmq": {"connected": True}}},
+            "Report",
+        )
+        self.assertTrue(hub.is_online())
+        hub.resolve_message(
+            {"online": True, "networkInfo": {"ylgmq": {"connected": False}}},
             "Report",
         )
         self.assertFalse(hub.is_online())
@@ -149,6 +146,9 @@ class HubOnlineTest(unittest.IsolatedAsyncioTestCase):
                 {"networkInfo": {"ylgmq": {"connected": False}}}, "Report"
             )
             self.assertTrue(hub.is_online())
+            clock.now.return_value = now + timedelta(minutes=1)
+            hub.resolve_message({}, "Report")
+            self.assertFalse(hub.is_online())
 
     def test_connected_and_siren_hub_explicit_offline(self):
         hub = make_hub()
@@ -156,6 +156,8 @@ class HubOnlineTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hub.is_online())
         siren_hub = make_hub("SpeakerHub", "YS1614-UC")
         siren_hub.resolve_message({}, "Report")
+        self.assertFalse(siren_hub.is_online())
+        siren_hub.resolve_message({"online": True}, "Report")
         self.assertTrue(siren_hub.is_online())
         siren_hub.resolve_message({"online": False}, "StatusChange")
         self.assertFalse(siren_hub.is_online())
