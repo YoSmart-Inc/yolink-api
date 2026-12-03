@@ -1,4 +1,4 @@
-"""Verify useful log context without payloads or credentials."""
+"""Verify log context and where raw data may be logged."""
 
 import asyncio
 import unittest
@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import ClientResponseError
+from aiomqtt import MqttError
 
 from yolink.cloud_client import YoLinkCloudClinet
 from yolink.endpoint import Endpoints
@@ -146,14 +147,15 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(client.post.await_count, 2)
 
-    async def test_mqtt_logs_metadata_and_validation_error_without_payload(self):
+    async def test_mqtt_logs_raw_payload_only_at_debug_level(self):
         client = YoLinkMqttClient(Mock(), Endpoints.US.value, "localhost", 1883, {})
+        payloads = (
+            b'{"event":"Switch.Report","data":{"token":"payload-secret"}}',
+            b'{"event":"Switch.Report","data":"invalid-secret"}',
+            b"\xff",
+        )
         with self.assertLogs("yolink.mqtt_client", level="DEBUG") as logs:
-            for payload in (
-                b'{"event":"Switch.Report","data":{"token":"payload-secret"}}',
-                b'{"event":"Switch.Report","data":"invalid-secret"}',
-                b"\xff",
-            ):
+            for payload in payloads:
                 client._process_message(
                     SimpleNamespace(
                         topic="yl-home/home/device/report",
@@ -165,8 +167,19 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("device=device event=Switch.Report retained=False", output)
         self.assertIn("error=ValidationError", output)
         self.assertIn("error=UnicodeDecodeError", output)
-        self.assertNotIn("payload-secret", output)
-        self.assertNotIn("invalid-secret", output)
+        raw_logs = [r for r in logs.records if "Raw MQTT message" in r.getMessage()]
+        self.assertEqual(len(raw_logs), len(payloads))
+        for record, payload in zip(raw_logs, payloads):
+            self.assertEqual(record.levelname, "DEBUG")
+            self.assertIn(
+                f"topic=yl-home/home/device/report payload={payload!r}",
+                record.getMessage(),
+            )
+        warnings = "\n".join(
+            r.getMessage() for r in logs.records if r.levelname == "WARNING"
+        )
+        self.assertNotIn("payload-secret", warnings)
+        self.assertNotIn("invalid-secret", warnings)
         self.assertTrue(all(r.exc_info is None for r in logs.records))
 
     async def test_mqtt_logs_authentication_failure_before_reconnecting(self):
@@ -184,6 +197,24 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("host=broker.test port=1883 phase=authenticate", logs.output[0])
         self.assertIn("code=invalid_client", logs.output[0])
         self.assertNotIn("auth-response-secret", logs.output[0])
+
+    async def test_mqtt_connection_failure_logs_reason_before_reconnecting(self):
+        auth = AsyncMock()
+        auth.check_and_refresh_token.return_value = "access-token"
+        client = YoLinkMqttClient(auth, Endpoints.US.value, "broker.test", 1883, {})
+        connection = AsyncMock()
+        connection.__aenter__.side_effect = MqttError("Connection refused")
+        with (
+            patch("yolink.mqtt_client.Client", return_value=connection),
+            patch("yolink.mqtt_client.asyncio.sleep", side_effect=asyncio.CancelledError) as sleep,
+            self.assertLogs("yolink.mqtt_client", level="WARNING") as logs,
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await client._listen()
+        self.assertIn("phase=connect", logs.output[0])
+        self.assertIn("reason=Connection refused", logs.output[0])
+        self.assertNotIn("access-token", logs.output[0])
+        sleep.assert_awaited_once_with(30)
 
     async def test_token_sync_failure_has_one_warning_for_all_devices(self):
         home = YoLinkCloudClinet(Mock())

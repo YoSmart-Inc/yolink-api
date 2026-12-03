@@ -4,6 +4,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, patch
 
+from yolink.config import config
 from yolink.device import YoLinkDevice, YoLinkDeviceMode
 from yolink.device_feature import DeviceFeature
 from yolink.device_net_type import DeviceNetType
@@ -79,7 +80,7 @@ class DeviceClassTest(unittest.TestCase):
             ),
             (
                 "MultiCapsLeakSensor",
-                "YS7914-UC",
+                None,
                 DeviceFeature.LEAK,
                 DeviceFeature.HUMIDITY,
             ),
@@ -88,6 +89,13 @@ class DeviceClassTest(unittest.TestCase):
                 device = make_device(device_type, model)
                 self.assertTrue(device.supports_any_feature(present))
                 self.assertFalse(device.supports_any_feature(absent))
+
+    def test_multi_caps_leak_sensor_humidity_models(self) -> None:
+        for model in ("YS7914-UC", "YS7984", "YS7984-UC"):
+            with self.subTest(model=model):
+                device = make_device("MultiCapsLeakSensor", model)
+                self.assertTrue(device.supports_any_feature(DeviceFeature.HUMIDITY))
+                self.assertTrue(device.supports_any_feature(DeviceFeature.LEAK))
 
     def test_water_meter_temperature_and_flow(self) -> None:
         for model in ("YS5018", "YS5018-UC", "YS5018-EC", "YS5018-CN"):
@@ -233,7 +241,8 @@ class DeviceClassTest(unittest.TestCase):
         )
         self.assertIsNone(model.parent_id)
         self.assertEqual(model.model_dump(by_alias=True)["deviceId"], "id")
-        device = create_device(model, object())
+        with patch.object(config, "dev_enable", False):
+            device = create_device(model, object())
         self.assertIsInstance(device, YoLinkSwitch)
         self.assertEqual(device.model, "YS5709")
         self.assertEqual(device.endpoint.name, "EU")

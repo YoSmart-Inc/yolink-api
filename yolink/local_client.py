@@ -32,6 +32,8 @@ has_external_data_devices = [ATTR_DEVICE_WATER_DEPTH_SENSOR]
 class YoLinkLocalClinet(YoLinkClinet):
     """YoLink Local Hub client."""
 
+    _UNSUPPORTED_MODELS = frozenset({"YS5009", "YS5029"})
+
     def __init__(
         self,
         session: ClientSession,
@@ -140,6 +142,13 @@ class YoLinkLocalClinet(YoLinkClinet):
         for device_data in device_list:
             device = create_device(YoLinkDeviceMode(**device_data), self._http_client)
             if device is None:
+                continue
+            if device.model in self._UNSUPPORTED_MODELS:
+                _LOGGER.debug(
+                    "[Local] Skipping unsupported model: device=%s model=%s",
+                    device.id,
+                    device.model,
+                )
                 continue
             device.endpoint = self._endpoint
             if device.type in has_external_data_devices:

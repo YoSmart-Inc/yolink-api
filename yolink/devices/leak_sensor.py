@@ -5,6 +5,7 @@ from ..device_feature import DeviceFeature
 from ..device_net_type import DeviceNetType
 
 
+# YS7903, YS7904, YS7906, YS7916
 class YoLinkLeakSensor(YoLinkDevice):
     """YoLink leak sensor."""
 

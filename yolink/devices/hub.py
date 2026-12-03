@@ -53,6 +53,7 @@ class YoLinkHub(YoLinkDevice):
         ):
             return
         if self._mq_connected is not None or self._has_lora:
+            # Siren Hubs online state is determined by the MQ connection or last report time.
             if self._mq_connected is True or (
                 self._has_lora
                 and self.last_report_at is not None
@@ -60,11 +61,11 @@ class YoLinkHub(YoLinkDevice):
                 > datetime.now(timezone.utc)
             ):
                 self._hub_online = True
+            else:
+                self._hub_online = False
         else:
             online = data.get("online")
-            self._hub_online = online is True if online is not None else True
-            if self._hub_online and not self.is_siren_hub:
-                self._mq_connected = True
+            self._hub_online = online is True if online is not None else False
 
     def is_online(self) -> bool:
         """Return the Hub online status derived from its network messages."""

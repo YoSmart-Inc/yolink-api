@@ -115,7 +115,7 @@ class YoLinkMqttClient:
                     logging.WARNING if expected else logging.ERROR,
                     "[%s] MQTT connection failed; reconnecting in %ss: "
                     "host=%s port=%s phase=%s error=%s code=%s broker_code=%s "
-                    "cause=%s status=%s",
+                    "cause=%s status=%s reason=%s",
                     self._endpoint.name,
                     reconnect_interval,
                     self._broker_host,
@@ -126,6 +126,7 @@ class YoLinkMqttClient:
                     getattr(broker_code, "value", broker_code),
                     type(cause).__name__ if cause is not None else None,
                     getattr(cause, "status", None),
+                    str(err) if isinstance(err, MqttError) else None,
                 )
                 await asyncio.sleep(reconnect_interval)
 
@@ -178,7 +179,14 @@ class YoLinkMqttClient:
 
     def _process_message(self, msg) -> None:
         """Mqtt on message."""
-        keys = str(msg.topic).split("/")
+        topic = str(msg.topic)
+        _LOGGER.debug(
+            "[%s] Raw MQTT message: topic=%s payload=%r",
+            self._endpoint.name,
+            topic,
+            msg.payload,
+        )
+        keys = topic.split("/")
         if len(keys) == 4 and keys[3] == "report":
             try:
                 device_id = keys[2]

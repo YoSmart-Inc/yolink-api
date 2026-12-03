@@ -1,5 +1,6 @@
 """Tests for home device loading."""
 
+import asyncio
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -31,6 +32,11 @@ def response(devices):
 
 
 class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        production_routes = patch.object(config, "dev_enable", False)
+        production_routes.start()
+        self.addCleanup(production_routes.stop)
+
     async def test_repeated_setup_disconnects_previous_mqtt_client(self):
         home = YoLinkCloudClinet(Mock())
         first, second = AsyncMock(), AsyncMock()
@@ -169,6 +175,64 @@ class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
             devices = await home.async_load_home_devices()
 
         self.assertEqual(set(devices), {"switch"})
+
+    async def test_cloud_device_list_skips_hub_but_keeps_speaker_hub(self):
+        home = YoLinkCloudClinet(Mock())
+        home._http_client = AsyncMock()
+        home._http_client.execute.return_value = response(
+            [
+                device("hub", "eu_1", "Hub"),
+                device("speaker-hub", "us_1", "SpeakerHub"),
+                device("switch", "us_1"),
+            ]
+        )
+
+        with patch.object(config, "dev_enable", False):
+            devices = await home.async_load_home_devices()
+
+        self.assertEqual(set(devices), {"speaker-hub", "switch"})
+        home._http_client.execute.assert_awaited_once()
+
+    async def test_cloud_setup_polls_speaker_hub(self):
+        home = YoLinkCloudClinet(Mock())
+        notified = asyncio.Event()
+        listener = Mock()
+        listener.on_message.side_effect = lambda *_: notified.set()
+        state = {"online": True}
+        replies = [
+            BRDP(code="000000", data={"id": "home-1"}),
+            response(
+                [
+                    device("hub", "us_1", "Hub"),
+                    device("speaker-hub", "us_1", "SpeakerHub"),
+                    device("switch", "us_1"),
+                ]
+            ),
+            BRDP(code="000000", data={"state": state}),
+        ]
+
+        with (
+            patch.object(YoLinkHttpClient, "execute", side_effect=replies) as execute,
+            patch("yolink.cloud_client.YoLinkMqttClient", return_value=AsyncMock()),
+            patch("yolink.hub_status_checker.HUB_STATUS_POLL_INTERVAL_SECONDS", 0.01),
+        ):
+            try:
+                await home.async_setup(listener)
+                await asyncio.wait_for(notified.wait(), timeout=1)
+                self.assertIsNone(home.get_device("hub"))
+                speaker = home.get_device("speaker-hub")
+                self.assertIsNotNone(speaker)
+                self.assertTrue(speaker.is_online())
+                listener.on_message.assert_called_once_with(speaker, state)
+            finally:
+                await home.async_unload()
+
+        self.assertEqual(
+            [call.kwargs["bsdp"]["method"] for call in execute.await_args_list],
+            ["Home.getGeneralInfo", "Home.getDeviceList", "SpeakerHub.fetchState"],
+        )
+        self.assertEqual(execute.await_args.kwargs["bsdp"]["targetDevice"], "speaker-hub")
+        self.assertIsNone(home._hub_status_checker._task)
 
     async def test_unsupported_external_data_is_skipped_in_all_regions(self):
         for zone in ("us_1", "eu_1"):
@@ -359,6 +423,28 @@ class LocalDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
             devices = await hub.async_load_devices()
 
         self.assertEqual(set(devices), {"switch"})
+
+    async def test_skips_unsupported_local_models(self):
+        hub = YoLinkLocalClinet(None, "localhost", "net", "client", "secret")
+        hub._http_client = AsyncMock()
+        hub._http_client.execute.return_value = response(
+            [
+                dict(
+                    device("meter", "us_1", "WaterMeterController"), modelName="YS5009"
+                ),
+                dict(
+                    device("multi", "us_1", "WaterMeterMultiController"),
+                    modelName="YS5029-UC",
+                ),
+                dict(
+                    device("other", "us_1", "WaterMeterController"), modelName="YS5018"
+                ),
+            ]
+        )
+
+        devices = await hub.async_load_devices()
+
+        self.assertEqual(set(devices), {"other"})
 
     async def test_external_data_skips_only_unsupported_method(self):
         for code in ("010203", "000103", "000201"):

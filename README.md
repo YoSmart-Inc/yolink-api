@@ -393,13 +393,15 @@ logging.getLogger("yolink").setLevel(logging.DEBUG)
 ```
 
 DEBUG logs include API request start/end, method, target device, HTTP status,
-API code, duration and error type per attempt, and MQTT device/event metadata.
+API code, duration and error type per attempt, MQTT device/event metadata, and
+raw MQTT topics and payloads.
 INFO logs mark unload and MQTT listener shutdown start/completion; completion
-is logged only when shutdown succeeds. Request/response bodies, tokens, and
+is logged only when shutdown succeeds. API request/response bodies, tokens, and
 authentication headers are not logged. Retries, expected MQTT connection failures,
-and recoverable device loading failures use WARNING without tracebacks. Unexpected
-MQTT processing failures use ERROR with tracebacks. Final API exceptions are
-propagated to the caller for handling.
+and recoverable device loading failures use WARNING without tracebacks. MQTT
+connection failures include the exception reason when available. Unexpected MQTT
+processing failures use ERROR without tracebacks. Final API exceptions are propagated
+to the caller for handling.
 
 ## Dependencies
 
