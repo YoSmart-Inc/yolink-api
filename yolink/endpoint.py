@@ -40,3 +40,10 @@ class Endpoints(Enum):
         mqtt_host="api-eu.yosmart.com",
         mqtt_port=8003,
     )
+    DEV: Endpoint = Endpoint(
+        name="DEV",
+        host="http://192.168.30.126:1081",
+        url="http://192.168.30.126:1081/open/yolink/v2/api",
+        mqtt_host="192.168.30.126",
+        mqtt_port=8003,
+    )
