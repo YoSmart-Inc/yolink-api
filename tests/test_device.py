@@ -282,6 +282,24 @@ class DeviceClassTest(unittest.TestCase):
         make_device("WaterDepthSensor").resolve_message(depth)
         self.assertEqual(depth["waterDepth"], 2.5)
 
+    def test_on_off_fob_reports_each_key_as_its_own_button(self):
+        fob = make_device("SmartRemoter", "YS3605-UC")
+        for key_mask, press_type, button in (
+            (1, "Press", 1),
+            (1, "LongPress", 2),
+            (2, "Press", 3),
+            (2, "LongPress", 4),
+        ):
+            with self.subTest(key_mask=key_mask, press_type=press_type):
+                event = {"event": {"keyMask": key_mask, "type": press_type}}
+                fob.resolve_message(event, event_type="StatusChange")
+                self.assertEqual(event["event"], {"keyMask": button, "type": "Press"})
+
+        flex_fob = make_device("SmartRemoter", "YS3604-UC")
+        event = {"event": {"keyMask": 2, "type": "LongPress"}}
+        flex_fob.resolve_message(event, event_type="StatusChange")
+        self.assertEqual(event["event"], {"keyMask": 2, "type": "LongPress"})
+
     def test_factory_creates_every_registered_device_subclass(self):
         for device_type, device_class in DEVICE_TYPE_CLASSES.items():
             with self.subTest(device_type=device_type):
