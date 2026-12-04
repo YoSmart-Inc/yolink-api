@@ -24,7 +24,8 @@ from .exception import (
     YoLinkError,
 )
 from .http_client import YoLinkHttpClient
-from .hub_status_checker import HubStatusChecker
+
+# from .hub_status_checker import HubStatusChecker
 from .message_listener import MessageListener
 from .model import BRDP
 from .mqtt_client import YoLinkMqttClient
@@ -50,7 +51,7 @@ class YoLinkCloudClinet(YoLinkClinet):
         self._mqtt_clients: dict[str, YoLinkMqttClient] = {}
         self._message_listener: MessageListener
         self._lifecycle_lock = Lock()
-        self._hub_status_checker = HubStatusChecker()
+        # self._hub_status_checker = HubStatusChecker()
 
     async def async_setup(self, listener: MessageListener) -> None:
         """Init YoLink home."""
@@ -71,7 +72,7 @@ class YoLinkCloudClinet(YoLinkClinet):
         home_id: str = await self.async_get_home_id()
         # load home devices
         await self.async_load_home_devices()
-        await self._hub_status_checker.stop()
+        # await self._hub_status_checker.stop()
         await self._async_disconnect_mqtt_clients()
         # setup yolink mqtt connection
         self._message_listener = listener
@@ -88,7 +89,8 @@ class YoLinkCloudClinet(YoLinkClinet):
                 f"yl-home/{home_id}/+/report", self._message_listener
             )
             self._mqtt_clients[endpoint.name] = endpoint_mqtt_client
-        self._hub_status_checker.start(self._home_devices, listener)
+        # Hub status polling is temporarily disabled.
+        # self._hub_status_checker.start(self._home_devices, listener)
         _LOGGER.info(
             "[Cloud] Setup complete: devices=%s mqtt_listeners_scheduled=%s regions=%s",
             len(self._home_devices),
@@ -99,7 +101,7 @@ class YoLinkCloudClinet(YoLinkClinet):
     async def async_unload(self) -> None:
         """Unload YoLink home."""
         async with self._lifecycle_lock:
-            await self._hub_status_checker.stop()
+            # await self._hub_status_checker.stop()
             _LOGGER.info(
                 "Unloading YoLink Client: mqtt_clients=%s", len(self._mqtt_clients)
             )

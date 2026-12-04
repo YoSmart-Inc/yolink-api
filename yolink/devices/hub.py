@@ -69,4 +69,5 @@ class YoLinkHub(YoLinkDevice):
 
     def is_online(self) -> bool:
         """Return the Hub online status derived from its network messages."""
-        return self._hub_online
+        # return self._hub_online
+        return True
