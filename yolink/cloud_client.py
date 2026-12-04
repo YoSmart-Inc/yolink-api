@@ -9,7 +9,11 @@ from typing import Any
 from .abstract_client import YoLinkClinet
 from .auth_mgr import YoLinkAuthMgr
 from .config import config
-from .const import ATTR_DEVICE_HUB, ATTR_DEVICE_WATER_DEPTH_SENSOR
+from .const import (
+    ATTR_DEVICE_HUB,
+    ATTR_DEVICE_TH_SENSOR_V2,
+    ATTR_DEVICE_WATER_DEPTH_SENSOR,
+)
 from .device import YoLinkDevice, YoLinkDeviceMode
 from .devices import create_device
 from .endpoint import Endpoint, Endpoints
@@ -33,7 +37,7 @@ has_external_data_devices = [ATTR_DEVICE_WATER_DEPTH_SENSOR]
 class YoLinkCloudClinet(YoLinkClinet):
     """YoLink home manager."""
 
-    _UNSUPPORTED_TYPES = frozenset({ATTR_DEVICE_HUB})
+    _UNSUPPORTED_TYPES = frozenset({ATTR_DEVICE_HUB, ATTR_DEVICE_TH_SENSOR_V2})
 
     def __init__(self, auth_mgr: YoLinkAuthMgr) -> None:
         """Init YoLink Home Manager."""
