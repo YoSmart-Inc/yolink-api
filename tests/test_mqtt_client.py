@@ -59,14 +59,60 @@ class MqttMessageHandlingTest(unittest.IsolatedAsyncioTestCase):
         client._message_listener = SimpleNamespace(
             on_message=lambda dev, data: observed.append(dev.last_report_at)
         )
+        expected = datetime.fromtimestamp(1794827145.820, timezone.utc)
         message = SimpleNamespace(
             topic="yl-home/home/source/report",
             retain=False,
-            payload=b'{"event":"Switch.Report","data":{"state":"on","reportAt":"2026-01-02T00:00:00Z"}}',
+            payload=(
+                b'{"event":"Switch.Report","time":1794827145820,'
+                b'"data":{"state":"on"}}'
+            ),
         )
         client._process_message(message)
-        self.assertIsNotNone(device.last_report_at)
-        self.assertEqual(observed, [device.last_report_at])
+        self.assertEqual(device.last_report_at, expected)
+        self.assertEqual(observed, [expected])
+
+    def test_mqtt_report_without_envelope_time_leaves_last_report_unchanged(self):
+        device = create_device(
+            YoLinkDeviceMode(
+                deviceId="source", name="device", token="token", type="Switch"
+            ),
+            None,
+        )
+        previous_report = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        device.update_last_report_at(previous_report)
+        client = YoLinkMqttClient(
+            None, Endpoints.US.value, "localhost", 1883, {"source": device}
+        )
+        message = SimpleNamespace(
+            topic="yl-home/home/source/report",
+            retain=False,
+            payload=b'{"event":"Switch.Report","data":{"state":"on"}}',
+        )
+        client._process_message(message)
+        self.assertEqual(device.last_report_at, previous_report)
+
+    def test_thermostat_set_eco_event_reaches_listener(self):
+        device = create_device(
+            YoLinkDeviceMode(
+                deviceId="source", name="device", token="token", type="Thermostat"
+            ),
+            None,
+        )
+        calls = []
+        client = YoLinkMqttClient(
+            None, Endpoints.US.value, "localhost", 1883, {"source": device}
+        )
+        client._message_listener = SimpleNamespace(
+            on_message=lambda dev, data: calls.append((dev, data))
+        )
+        message = SimpleNamespace(
+            topic="yl-home/home/source/report",
+            retain=False,
+            payload=b'{"event":"Thermostat.setECO","data":{"mode":"on"}}',
+        )
+        client._process_message(message)
+        self.assertEqual(calls, [(device, {"mode": "on"})])
 
     def test_paired_device_forwarding(self):
         calls = []

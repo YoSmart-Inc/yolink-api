@@ -110,7 +110,9 @@ class YoLinkMqttClient:
             except Exception as err:
                 expected = isinstance(err, (MqttError, YoLinkError))
                 cause = err.__cause__
-                broker_code = getattr(err, "rc", None) if isinstance(err, MqttError) else None
+                broker_code = (
+                    getattr(err, "rc", None) if isinstance(err, MqttError) else None
+                )
                 _LOGGER.log(
                     logging.WARNING if expected else logging.ERROR,
                     "[%s] MQTT connection failed; reconnecting in %ss: "
@@ -171,6 +173,7 @@ class YoLinkMqttClient:
             "setState",
             "DevEvent",
             "waterReport",  # Sprinkler
+            "setECO",  # Thermostat
         ]
         for event in eventTypeList:
             if eventType.endswith(event):
@@ -214,10 +217,7 @@ class YoLinkMqttClient:
                     )
                     return
                 if isinstance(device, YoLinkDevice):
-                    report_at = message_payload.data.get("reportAt")
-                    device.update_last_report_at(
-                        report_at if report_at is not None else message_payload.time
-                    )
+                    device.update_last_report_at(message_payload.time)
                 self._process_paired_device(device, message_payload.data, event_type)
                 self.__resolve_message(device, message_payload.data, event_type)
             except (ValidationError, UnicodeDecodeError) as err:

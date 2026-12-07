@@ -19,10 +19,8 @@ class YoLinkSmartRemoter(YoLinkDevice):
         return DeviceNetType.A
 
     def is_online(self) -> bool:
-        """Treat models without periodic check-ins as always online."""
-        if self.model in ("YS3603", "YS3604", "YS3606", "YS3607"):
-            return True
-        return super().is_online()
+        """Treat SmartRemoter devices as online because they lack heartbeats."""
+        return True
 
     def _resolve_message(
         self, data: dict[str, Any] | None, event_type: str | None = None

@@ -1,6 +1,5 @@
 """Tests for home device loading."""
 
-import asyncio
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -193,12 +192,10 @@ class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(devices), {"speaker-hub", "switch"})
         home._http_client.execute.assert_awaited_once()
 
-    async def test_cloud_setup_polls_speaker_hub(self):
+    async def test_cloud_lifecycle_does_not_initialize_hub_status_checker(self):
         home = YoLinkCloudClinet(Mock())
-        notified = asyncio.Event()
         listener = Mock()
-        listener.on_message.side_effect = lambda *_: notified.set()
-        state = {"online": True}
+        mqtt = AsyncMock()
         replies = [
             BRDP(code="000000", data={"id": "home-1"}),
             response(
@@ -208,31 +205,27 @@ class HomeDeviceLoadingTest(unittest.IsolatedAsyncioTestCase):
                     device("switch", "us_1"),
                 ]
             ),
-            BRDP(code="000000", data={"state": state}),
         ]
 
         with (
             patch.object(YoLinkHttpClient, "execute", side_effect=replies) as execute,
-            patch("yolink.cloud_client.YoLinkMqttClient", return_value=AsyncMock()),
-            patch("yolink.hub_status_checker.HUB_STATUS_POLL_INTERVAL_SECONDS", 0.01),
+            patch("yolink.cloud_client.YoLinkMqttClient", return_value=mqtt),
         ):
             try:
                 await home.async_setup(listener)
-                await asyncio.wait_for(notified.wait(), timeout=1)
                 self.assertIsNone(home.get_device("hub"))
-                speaker = home.get_device("speaker-hub")
-                self.assertIsNotNone(speaker)
-                self.assertTrue(speaker.is_online())
-                listener.on_message.assert_called_once_with(speaker, state)
+                self.assertIsNotNone(home.get_device("speaker-hub"))
+                self.assertFalse(hasattr(home, "_hub_status_checker"))
             finally:
                 await home.async_unload()
 
         self.assertEqual(
             [call.kwargs["bsdp"]["method"] for call in execute.await_args_list],
-            ["Home.getGeneralInfo", "Home.getDeviceList", "SpeakerHub.fetchState"],
+            ["Home.getGeneralInfo", "Home.getDeviceList"],
         )
-        self.assertEqual(execute.await_args.kwargs["bsdp"]["targetDevice"], "speaker-hub")
-        self.assertIsNone(home._hub_status_checker._task)
+        mqtt.connect.assert_awaited_once_with("yl-home/home-1/+/report", listener)
+        mqtt.disconnect.assert_awaited_once()
+        listener.on_message.assert_not_called()
 
     async def test_unsupported_external_data_is_skipped_in_all_regions(self):
         for zone in ("us_1", "eu_1"):

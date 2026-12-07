@@ -322,28 +322,23 @@ class DeviceClassTest(unittest.TestCase):
                 self.assertTrue(device.is_online())
 
     @patch("yolink.device.datetime", wraps=datetime)
-    def test_smart_remoter_online_status_uses_model(self, mock_datetime):
+    def test_smart_remoter_is_online_without_heartbeats(self, mock_datetime):
         now = datetime(2026, 11, 17, 12, tzinfo=timezone.utc)
         mock_datetime.now.return_value = now
         for model in (
             "YS3603-UC",
             "YS3604-UC",
             "YS3604-EC",
+            "YS3605-UC",
             "YS3606-UC",
             "YS3607-UC",
+            None,
         ):
             with self.subTest(model=model):
                 remote = make_device("SmartRemoter", model)
                 self.assertTrue(remote.is_online())
                 remote.update_last_report_at(now - timedelta(hours=10))
                 self.assertTrue(remote.is_online())
-
-        remote = make_device("SmartRemoter", "YS3605-UC")
-        self.assertFalse(remote.is_online())
-        remote.update_last_report_at(now - timedelta(hours=9))
-        self.assertFalse(remote.is_online())
-        remote.update_last_report_at(now - timedelta(hours=9) + timedelta(seconds=1))
-        self.assertTrue(remote.is_online())
 
     def test_class_e_uses_default_timeout(self):
         for device_type in ("Switch", "Siren", "Manipulator"):

@@ -87,6 +87,6 @@ class MessageConversionConfigTest(unittest.IsolatedAsyncioTestCase):
             )
             siren.resolve_message({"state": "off"}, "Report")
         self.assertEqual(received, [{"online": True}])
-        self.assertFalse(hub.is_online())
+        self.assertFalse(hub._hub_online)
         self.assertIsNotNone(hub.last_report_at)
         self.assertEqual(siren._state, {})
