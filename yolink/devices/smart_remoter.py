@@ -36,5 +36,14 @@ class YoLinkSmartRemoter(YoLinkDevice):
                 else:
                     key_mask = btn_press_event["keyMask"]
                     button_sequence = 0 if key_mask == 0 else (int(log2(key_mask)) + 1)
+                    if self.model == "YS3605" and button_sequence > 0:
+                        # The On/Off Fob has an on key and an off key per channel (A, B)
+                        # but reports both keys of a channel with the same keyMask: on
+                        # as "Press", off as "LongPress". It has no real long press
+                        # (holding a key starts garage door opener pairing). Report each
+                        # key as its own button: A on = 1, A off = 2, B on = 3, B off = 4.
+                        is_off = btn_press_event.get("type") == "LongPress"
+                        button_sequence = (button_sequence - 1) * 2 + (2 if is_off else 1)
+                        data["event"]["type"] = "Press"
                     # replace with button sequence
                     data["event"]["keyMask"] = button_sequence
