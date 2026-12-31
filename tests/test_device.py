@@ -476,6 +476,22 @@ class DeviceCommandsTest(unittest.IsolatedAsyncioTestCase):
                 {"message": "Hello", "repeat": 2, "volume": 0, "tone": "Alert"},
             ),
             (
+                "SpeakerHub",
+                "play_audio_url",
+                ("http://192.0.2.1/chime.mp3",),
+                {},
+                "playAudio",
+                {"uri": "http://192.0.2.1/chime.mp3", "repeat": 0},
+            ),
+            (
+                "SpeakerHub",
+                "play_audio_url",
+                ("http://192.0.2.1/chime.mp3",),
+                {"repeat": 2, "volume": 0},
+                "playAudio",
+                {"uri": "http://192.0.2.1/chime.mp3", "repeat": 2, "volume": 0},
+            ),
+            (
                 "Sprinkler",
                 "set_mode",
                 ("manual",),

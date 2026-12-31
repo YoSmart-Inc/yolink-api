@@ -30,3 +30,20 @@ class YoLinkSpeakerHub(YoLinkHub):
         if tone is not None:
             params["tone"] = tone.capitalize()
         return await self.call_device(ClientRequest("playAudio", params))
+
+    async def play_audio_url(
+        self,
+        url: str,
+        *,
+        repeat: int = 0,
+        volume: int | None = None,
+    ) -> BRDP:
+        """Play an audio file that the hub downloads from a URL.
+
+        The hub must be able to reach the URL. Keep it short: long URLs are cut off
+        (seen at 131 characters), and the call still succeeds.
+        """
+        params: dict[str, str | int] = {"uri": url, "repeat": repeat}
+        if volume is not None:
+            params["volume"] = volume
+        return await self.call_device(ClientRequest("playAudio", params))
